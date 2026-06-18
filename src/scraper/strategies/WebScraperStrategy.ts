@@ -329,8 +329,27 @@ export class WebScraperStrategy extends BaseScraperStrategy {
 
     try {
       if (isLlmsTxtUrl(url)) {
-        logger.debug(`Skipping llms.txt meta-file: ${url}`);
-        return { url, links: [], status: FetchStatus.SUCCESS };
+        // FM-E: anchor subpages-scope to the llms.txt's parent directory so the listed
+        // sibling pages pass shouldProcessUrl. Without this, computeBaseDirectory(
+        // ".../llms.txt") yields ".../llms.txt/" and the siblings are rejected. The normal
+        // path sets canonicalBaseUrl via updateCanonicalBaseUrl, but this branch returns
+        // before that, so set it here.
+        if (item.depth === 0) {
+          const anchor = new URL(url);
+          anchor.pathname = anchor.pathname.replace(/\/[^/]*$/, "/");
+          anchor.search = "";
+          anchor.hash = "";
+          this.canonicalBaseUrl = anchor;
+        }
+        // FM-B: don't index the llms.txt itself, but DO expand it — seed the listed pages
+        // from the pending probe (populated by probeLlmsTxt in scrape()).
+        // consumePendingLlmsTxtQueueItems returns [] for depth !== 0, so nested llms.txt
+        // links stay skipped.
+        const queueItems = this.consumePendingLlmsTxtQueueItems(item, options);
+        logger.debug(
+          `llms.txt meta-file ${url}: queued ${queueItems.length} listed page(s)`,
+        );
+        return { url, links: [], queueItems, status: FetchStatus.SUCCESS };
       }
 
       // Log when processing with ETag for conditional requests
