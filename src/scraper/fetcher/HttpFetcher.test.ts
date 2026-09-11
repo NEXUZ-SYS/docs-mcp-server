@@ -693,7 +693,9 @@ describe("HttpFetcher", () => {
 
       const [requestedUrl, config] = mockedAxios.get.mock.calls[0];
       expect(requestedUrl).not.toMatch(/hl=/);
-      expect((config?.headers as Record<string, string>)["Accept-Language"]).toBe("en");
+      expect(
+        (config?.headers as Record<string, string> | undefined)?.["Accept-Language"],
+      ).toBe("en");
       expect(res.source).not.toMatch(/hl=/);
     });
   });

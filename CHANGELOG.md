@@ -1,3 +1,73 @@
+# [3.1.0](https://github.com/arabold/docs-mcp-server/compare/v3.0.1...v3.1.0) (2026-08-29)
+
+
+### Bug Fixes
+
+* **mcp:** preserve commas in scrape pattern arguments ([95086f3](https://github.com/arabold/docs-mcp-server/commit/95086f31ac41e0cd2fd659b16141161ba794fa4e))
+* **scraper:** don't abort scrape when only an llms.txt-seeded url 404s ([ea61589](https://github.com/arabold/docs-mcp-server/commit/ea61589ff85ebc7c85741320b9e0e9c506e5e066)), closes [#478](https://github.com/arabold/docs-mcp-server/issues/478)
+* **web:** preserve zero max depth ([6b246aa](https://github.com/arabold/docs-mcp-server/commit/6b246aabb2fa9b275465e572a0455929c053b0c9))
+
+
+### Features
+
+* **mcp:** expose include/exclude patterns as comma-separated strings in scrape_docs ([8506fd6](https://github.com/arabold/docs-mcp-server/commit/8506fd6851348898184a7bb21ed49191c1420ef1))
+* **mcp:** split pattern strings only on top-level commas ([bd1723f](https://github.com/arabold/docs-mcp-server/commit/bd1723f312ad659647ec1db04effa7aefa067275))
+
+## [3.0.1](https://github.com/arabold/docs-mcp-server/compare/v3.0.0...v3.0.1) (2026-08-14)
+
+
+### Bug Fixes
+
+* **embeddings:** request float encoding for openai-compatible providers ([1ba9b46](https://github.com/arabold/docs-mcp-server/commit/1ba9b462394c32ba5518dd7a1e4120a10011684c)), closes [#431](https://github.com/arabold/docs-mcp-server/issues/431) [#469](https://github.com/arabold/docs-mcp-server/issues/469)
+
+# [2.5.0](https://github.com/arabold/docs-mcp-server/compare/v2.4.5...v2.5.0) (2026-08-06)
+
+
+### Bug Fixes
+
+* **scraper:** explain why local file access was blocked ([e8787cd](https://github.com/arabold/docs-mcp-server/commit/e8787cda5ef0b2b7d669e0d0d550060620b0045c)), closes [#459](https://github.com/arabold/docs-mcp-server/issues/459) [#462](https://github.com/arabold/docs-mcp-server/issues/462)
+* **web:** preserve complete remote worker endpoint ([d935d58](https://github.com/arabold/docs-mcp-server/commit/d935d58c9c7d0d8d757689f0d98c3fbaad114959))
+* **web:** preserve empty worker endpoint semantics ([56c77ea](https://github.com/arabold/docs-mcp-server/commit/56c77ea36432c064f62470abd59cc14ff9a9c623))
+
+
+### Features
+
+* **scraper:** migrate document extraction to xberg ([561503f](https://github.com/arabold/docs-mcp-server/commit/561503fd16cf08913c4e81172294a68c55ed5dbb))
+
+
+### Performance Improvements
+
+* **store:** drive hybrid search from candidate set to avoid full-table scan ([e82d0de](https://github.com/arabold/docs-mcp-server/commit/e82d0de08eacc7f83616ae65b0103e8fcc9cd8f3)), closes [#455](https://github.com/arabold/docs-mcp-server/issues/455) [#454](https://github.com/arabold/docs-mcp-server/issues/454)
+* **store:** pin fts_scores cte with materialized ([f7a4f88](https://github.com/arabold/docs-mcp-server/commit/f7a4f88018f159a723079c7a704c21c9acf6ac9a))
+
+## [2.4.5](https://github.com/arabold/docs-mcp-server/compare/v2.4.4...v2.4.5) (2026-07-25)
+
+
+### Bug Fixes
+
+* **store:** materialize vector knn cte to fix search performance regression ([8c460f0](https://github.com/arabold/docs-mcp-server/commit/8c460f0dcc91553a3e0208f7f52e49174637426e)), closes [#454](https://github.com/arabold/docs-mcp-server/issues/454)
+
+## [2.4.4](https://github.com/arabold/docs-mcp-server/compare/v2.4.3...v2.4.4) (2026-07-22)
+
+
+### Bug Fixes
+
+* **ci:** strip inline comments from docker metadata tags block ([2926cc6](https://github.com/arabold/docs-mcp-server/commit/2926cc672c8827aabad00ef01477bf09c0114df1))
+
+## [2.4.3](https://github.com/arabold/docs-mcp-server/compare/v2.4.2...v2.4.3) (2026-07-22)
+
+
+### Bug Fixes
+
+* **scraper:** make browser fetcher robust to non-navigable urls and idle hangs ([8e0a06b](https://github.com/arabold/docs-mcp-server/commit/8e0a06b93e864c62e98b317dcd456865183eef6d))
+* **scraper:** preserve retryable errors and validate redirects in browser fetcher ([20db343](https://github.com/arabold/docs-mcp-server/commit/20db34399970964c75c5624ffd2f2a3008fb7e57)), closes [#442](https://github.com/arabold/docs-mcp-server/issues/442)
+* **scraper:** use RedirectError and consistent headers in browser fetcher ([74e0edf](https://github.com/arabold/docs-mcp-server/commit/74e0edf1a819d2e04155ece4ad1b0a780931753a))
+* **store:** derive vector partition keys during rebuild ([4b010de](https://github.com/arabold/docs-mcp-server/commit/4b010dee0d6f567d41382019071a7772a993f4fb))
+* **store:** handle vector schema variations ([7d900c3](https://github.com/arabold/docs-mcp-server/commit/7d900c36766b6a2afe1263587faa24e911158923))
+* **store:** harden migration workflow ([96b5ce2](https://github.com/arabold/docs-mcp-server/commit/96b5ce2c0f6a305aa0bb332336752c6e60d73632))
+* **store:** migrate vectors to partition keys ([2b4e886](https://github.com/arabold/docs-mcp-server/commit/2b4e886c4dc4e1ccab7ef4f50843fb4557015207))
+* **store:** remove duplicate migration logging ([7890084](https://github.com/arabold/docs-mcp-server/commit/7890084166cd35813963018762cc99c5a007a351))
+
 ## [2.4.1](https://github.com/arabold/docs-mcp-server/compare/v2.4.0...v2.4.1) (2026-06-08)
 
 

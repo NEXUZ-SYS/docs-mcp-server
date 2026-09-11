@@ -5,7 +5,9 @@
  *   1. Container starts and runs as a non-root user (security hardening).
  *   2. Chromium is installed where the runtime expects it (Playwright path).
  *   3. The Playwright-backed scrape pipeline can fetch a real web page.
- *   4. The Kreuzberg-backed PDF pipeline can extract a PDF from a mounted volume.
+ *   4. The Xberg-backed PDF pipeline can extract a PDF from a mounted volume.
+ *   5. The web server serves the built admin UI (SPA shell, hashed assets,
+ *      client-route fallback) and the tRPC API over HTTP.
  *
  * Skipped automatically when Docker is not available on the host.
  *
@@ -14,12 +16,11 @@
  * will use that image instead of building one.
  */
 
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import Database from "better-sqlite3";
-// @ts-expect-error -- @types/archiver@7 lags behind archiver@8's named ESM exports.
 import { ZipArchive } from "archiver";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -35,10 +36,46 @@ const IMAGE_TAG = PREBUILT_TAG ?? "docs-mcp-server:e2e-test";
 const PROJECT_ROOT = path.resolve(import.meta.dirname, "..");
 const DOCKER_BUILD_TIMEOUT_MS = 1_200_000;
 
-function docker(args: string[], opts: { timeout?: number } = {}) {
-  return spawnSync("docker", args, {
-    encoding: "utf8",
-    timeout: opts.timeout,
+interface DockerResult {
+  status: number | null;
+  stdout: string;
+  stderr: string;
+}
+
+// Runs `docker` asynchronously rather than via spawnSync. These commands can
+// run for minutes (image build, Playwright scrapes); a synchronous call
+// blocks Node's event loop for that whole time, which starves Vitest's
+// worker <-> main-thread RPC heartbeat and trips its 60s "onTaskUpdate"
+// timeout as a false-positive unhandled error.
+function docker(args: string[], opts: { timeout?: number } = {}): Promise<DockerResult> {
+  return new Promise((resolve, reject) => {
+    const child = spawn("docker", args, { timeout: opts.timeout });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (chunk) => {
+      stdout += chunk;
+    });
+    child.stderr.on("data", (chunk) => {
+      stderr += chunk;
+    });
+    child.on("error", reject);
+    child.on("close", (status) => {
+      resolve({ status, stdout, stderr });
+    });
+  });
+}
+
+// Same rationale as docker() above, but streams to the parent's stdio
+// (for the live-scrolling `docker build` output) instead of capturing it.
+function dockerBuild(args: string[], opts: { cwd?: string; timeout?: number } = {}): Promise<number | null> {
+  return new Promise((resolve, reject) => {
+    const child = spawn("docker", args, {
+      cwd: opts.cwd,
+      timeout: opts.timeout,
+      stdio: "inherit",
+    });
+    child.on("error", reject);
+    child.on("close", (status) => resolve(status));
   });
 }
 
@@ -71,17 +108,17 @@ function listIndexedUrls(dbPath: string): string[] {
 }
 
 describe.skipIf(!DOCKER_AVAILABLE)("Docker image", () => {
-  beforeAll(() => {
+  beforeAll(async () => {
     if (PREBUILT_TAG) return;
     // Pass the tag as an argv element rather than building a shell string, so
     // a `DOCKER_IMAGE_TAG` containing spaces or metacharacters cannot be
     // interpreted by a shell.
-    const r = spawnSync("docker", ["build", "-t", IMAGE_TAG, "."], {
+    const status = await dockerBuild(["build", "-t", IMAGE_TAG, "."], {
       cwd: PROJECT_ROOT,
-      stdio: "inherit",
+      timeout: DOCKER_BUILD_TIMEOUT_MS,
     });
-    if (r.status !== 0) {
-      throw new Error(`docker build failed with exit code ${r.status}`);
+    if (status !== 0) {
+      throw new Error(`docker build failed with exit code ${status}`);
     }
   }, DOCKER_BUILD_TIMEOUT_MS);
 
@@ -91,16 +128,16 @@ describe.skipIf(!DOCKER_AVAILABLE)("Docker image", () => {
     spawnSync("docker", ["image", "rm", "-f", IMAGE_TAG], { stdio: "ignore" });
   });
 
-  it("runs the entrypoint as a non-root user", () => {
-    const r = docker(["run", "--rm", "--entrypoint", "id", IMAGE_TAG, "-u"]);
+  it("runs the entrypoint as a non-root user", async () => {
+    const r = await docker(["run", "--rm", "--entrypoint", "id", IMAGE_TAG, "-u"]);
     expect(r.status, `id -u failed: ${r.stderr}`).toBe(0);
     const uid = r.stdout.trim();
     expect(uid).not.toBe("0");
     expect(uid).toBe("1000"); // the `node` user shipped by the base image
   });
 
-  it("ships Chromium where the Playwright runtime expects it", () => {
-    const r = docker([
+  it("ships Chromium where the Playwright runtime expects it", async () => {
+    const r = await docker([
       "run",
       "--rm",
       "--entrypoint",
@@ -113,12 +150,12 @@ describe.skipIf(!DOCKER_AVAILABLE)("Docker image", () => {
     expect(r.stdout).toContain("OK");
   });
 
-  it("scrapes a live web page through the Playwright pipeline", () => {
+  it("scrapes a live web page through the Playwright pipeline", async () => {
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "docs-mcp-docker-web-"));
     // Make sure the host-side dir is writable by uid 1000 (the container user).
     fs.chmodSync(dataDir, 0o777);
     try {
-      const r = docker(
+      const r = await docker(
         [
           "run",
           "--rm",
@@ -151,12 +188,12 @@ describe.skipIf(!DOCKER_AVAILABLE)("Docker image", () => {
     }
   }, 240_000);
 
-  it("extracts a PDF from a mounted volume via Kreuzberg", () => {
+  it("extracts a PDF from a mounted volume via Xberg", async () => {
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "docs-mcp-docker-pdf-"));
     fs.chmodSync(dataDir, 0o777);
     const fixtureDir = path.join(PROJECT_ROOT, "test", "fixtures");
     try {
-      const r = docker(
+      const r = await docker(
         [
           "run",
           "--rm",
@@ -218,7 +255,7 @@ describe.skipIf(!DOCKER_AVAILABLE)("Docker image", () => {
       fs.writeFileSync(path.join(docsDir, "readme.md"), "# Readme\n\nbody");
       await createZipFixture(path.join(docsDir, "archive.zip"));
 
-      const r = docker(
+      const r = await docker(
         [
           "run",
           "--rm",
@@ -269,4 +306,76 @@ describe.skipIf(!DOCKER_AVAILABLE)("Docker image", () => {
       fs.rmSync(docsDir, { recursive: true, force: true });
     }
   }, 240_000);
+
+  it("serves the web UI over HTTP (SPA shell, hashed asset, deep-link fallback, and API)", async () => {
+    // Run the web server detached and let Docker pick a free host port (-P), so
+    // the test never clashes with a port already bound on the CI host. The
+    // image sets DOCS_MCP_STORE_PATH=/data (writable), so no mount is needed —
+    // an empty store still serves the UI and system-health API.
+    const run = await docker([
+      "run",
+      "-d",
+      "--rm",
+      "-P",
+      "-e",
+      "DOCS_MCP_TELEMETRY=false",
+      IMAGE_TAG,
+      "web",
+      "--host",
+      "0.0.0.0",
+      "--port",
+      "6280",
+    ]);
+    expect(run.status, `docker run failed: ${run.stderr}`).toBe(0);
+    const containerId = run.stdout.trim();
+    try {
+      // Resolve the mapped host port (e.g. "0.0.0.0:49153").
+      const portRes = await docker(["port", containerId, "6280"]);
+      const portMatch = portRes.stdout.match(/:(\d+)/);
+      expect(portMatch, `could not resolve mapped port from: ${portRes.stdout}`).not.toBeNull();
+      const base = `http://127.0.0.1:${portMatch?.[1]}`;
+
+      // Poll until the server is listening (container boot + Fastify listen).
+      let ready = false;
+      for (let i = 0; i < 60 && !ready; i++) {
+        const status = await fetch(`${base}/`)
+          .then((r) => r.status)
+          .catch(() => 0);
+        if (status === 200) ready = true;
+        else await new Promise((resolve) => setTimeout(resolve, 1000));
+      }
+      expect(ready, "web server did not become ready within 60s").toBe(true);
+
+      // 1. The SPA shell is served at the root.
+      const root = await fetch(`${base}/`);
+      expect(root.status).toBe(200);
+      expect(root.headers.get("content-type")).toMatch(/text\/html/);
+      const html = await root.text();
+      expect(html, "root should return the SPA shell").toContain('<div id="root">');
+
+      // 2. The hashed JS bundle referenced by the shell is served.
+      const assetPath = html.match(/\/assets\/index-[\w-]+\.js/)?.[0];
+      expect(assetPath, "index.html should reference a hashed JS asset").toBeTruthy();
+      const asset = await fetch(`${base}${assetPath}`);
+      expect(asset.status).toBe(200);
+      expect(asset.headers.get("content-type")).toMatch(/javascript/);
+
+      // 3. A client-side route falls back to the SPA shell (not a 404).
+      const deep = await fetch(`${base}/libraries`);
+      expect(deep.status).toBe(200);
+      expect(await deep.text()).toContain('<div id="root">');
+
+      // 4. The tRPC API is mounted under /api and returns real system health.
+      const api = await fetch(`${base}/api/getSystemHealth`);
+      expect(api.status).toBe(200);
+      expect(api.headers.get("content-type")).toMatch(/application\/json/);
+      const body = (await api.json()) as {
+        result?: { data?: { json?: { worker?: { mode?: string } } } };
+      };
+      expect(body.result?.data?.json?.worker?.mode).toBe("embedded");
+    } finally {
+      // Best-effort stop (also triggers --rm cleanup); ignore if already gone.
+      await docker(["rm", "-f", containerId]);
+    }
+  }, 120_000);
 });
